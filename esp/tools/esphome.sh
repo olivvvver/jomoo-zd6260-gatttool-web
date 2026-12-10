@@ -6,7 +6,7 @@
 #   2. 本机 /tmp 是 10MB 的 tmpfs，编译下载工具链会写满，报错却很误导
 #      （"Failed to build 'crcmod'" / "Errno 28 设备上没有空间"）
 #
-# 用法（在仓库根目录执行）：
+# 用法（在 esp/ 目录执行）：
 #   ./tools/esphome.sh version
 #   ./tools/esphome.sh config jomoo-proxy.yaml
 #   ./tools/esphome.sh run    jomoo-proxy.yaml --device /dev/ttyUSB0   # 首次 USB 刷

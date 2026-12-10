@@ -72,8 +72,8 @@
 见下方[踩坑记录 #3](#3-csr-40-仿制芯片bleak--bluetoothctl-连不上)。
 
 > 📡 **还有第二条路线**：用一块 ESP32 放进卫生间做 BLE 代理，主机经 WiFi 转发 GATT 连接。
-> 它已拆成独立仓库 [jomoo-zd6260-esp](https://github.com/olivvvver/jomoo-zd6260-esp)，
-> 本仓库不需要 ESP32 也能独立工作，两者是**并列选项**而非依赖关系。
+> 配置、刷机指南与踩坑记录都在本仓库的 [`esp/`](esp/) 目录。
+> 不用 ESP32 时它完全不参与，两者是**并列选项**而非依赖关系。
 
 ---
 
@@ -440,21 +440,21 @@ BLE 走 2.4GHz，穿门（尤其金属门框 + 瓷砖墙 + 水管）再掉 10~20
 本项目（gatttool + CSR dongle）之外的**独立方案**：把一块 ESP32 放卫生间里做 BLE 代理，
 主机侧通过 `bleak-esphome` 把 GATT 连接转发过去，彻底绕开距离和 CSR 仿制芯片的问题。
 
-**这条路线已经拆成独立仓库**，包含完整 ESPHome 配置、刷机指南和踩坑记录：
+**这条路线在本仓库的 [`esp/`](esp/) 目录**，包含完整 ESPHome 配置、刷机指南和踩坑记录：
 
-👉 **https://github.com/olivvvver/jomoo-zd6260-esp**
+👉 [`esp/README.md`](esp/README.md)　·　刷机步骤 [`esp/docs/刷机指南.md`](esp/docs/刷机指南.md)
 
-本地路径：`/home/oliver/jomoo-zd6260-esp`
+原先独立的 `jomoo-zd6260-esp` 仓库已废弃、不再单独维护，内容与提交历史均已并入本仓库 `esp/`。
 
 两者关系：
 
-| | 本仓库（gatttool） | jomoo-zd6260-esp（ESPHome） |
+| | gatttool 路线（本仓库主体） | ESP 代理路线（`esp/`） |
 |---|---|---|
 | 蓝牙通路 | CSR dongle → 直连马桶 | ESP32（卫生间内）→ WiFi → 主机 |
 | 前提 | dongle 距马桶够近 | 多买一块 ESP32 + 卫生间有 WiFi |
 | 状态 | 可用，受射频距离限制 | 待部署（板子已买） |
 
-**为什么值得单独走一条路线**（详见对方仓库 README）：
+**为什么值得单独走一条路线**（详见 [`esp/README.md`](esp/README.md)）：
 
 - **CSR 4.0 仿制芯片**（`0a12:0001`）在 BlueZ 5.72 下有 LE accept-list 缺陷，
   只能用 gatttool 走裸 HCI，是个长期维护负担
@@ -577,6 +577,12 @@ docker restart jomoo-toilet
 │   ├── start.sh                # 后台常驻启动
 │   ├── debug.sh                # 起调试台 + 带 Web Bluetooth 开关的 Chrome
 │   └── debug_server.py         # 调试台本地服务
+├── esp/                        # ESP32-S3 BLE 代理（可选路线）
+│   ├── jomoo-proxy.yaml        # ESPHome 主配置
+│   ├── secrets.example.yaml    # WiFi/密钥模板（secrets.yaml 已 gitignore）
+│   ├── tools/esphome.sh        # esphome 包装脚本（venv + TMPDIR）
+│   ├── docs/刷机指南.md
+│   └── README.md               # 为什么要走这条路、踩坑记录
 ├── custom_components/
 │   └── jomoo_zd6260_ble/       # Home Assistant 集成（可选）
 ├── docs/                       # 文档

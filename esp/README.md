@@ -1,18 +1,22 @@
-# jomoo-zd6260-esp · ESP32-S3 蓝牙代理
+# ESP32-S3 蓝牙代理（主仓库 `esp/` 目录）
 
 把一块 ESP32-S3 刷成 **BLE 网关**，替掉宿主机上那颗不靠谱的 USB 蓝牙适配器，
 让九牧智能马桶可以放进卫生间吊顶、远离主机，依然能远程读写。
 
-配套项目：[`jomoo-zd6260-gatttool-web`](https://github.com/olivvvver/jomoo-zd6260-gatttool-web)（协议逆向 + 远程控制面板）
+主项目：[`jomoo-zd6260-gatttool-web`](https://github.com/olivvvver/jomoo-zd6260-gatttool-web)——
+本目录是它的 `esp/` 子目录，协议逆向、守护服务与手机控制面板都在上一级（`../src`、`../web`、`../docs`）。
 
-> **这是独立路线。** 配套项目走的是「USB 蓝牙适配器 + gatttool 裸 HCI」，
-> 本项目走的是「ESP32 + ESPHome 蓝牙代理」。两者可以并存，也可以只用其一。
+> **这是并列的第二条路线。** 主路线是「USB 蓝牙适配器 + gatttool 裸 HCI」，
+> 本目录是「ESP32 + ESPHome 蓝牙代理」。两者可以并存，也可以只用其一。
+>
+> 本目录原先是一个独立仓库 `jomoo-zd6260-esp`，**已废弃、不再单独维护**，
+> 内容与提交历史全部并入主仓库此处。
 
 ---
 
 ## 为什么需要这个
 
-配套项目原来用一颗 **CSR 4.0 仿制芯片**（`0a12:0001`）的 USB 蓝牙适配器连马桶。
+主项目原来用一颗 **CSR 4.0 仿制芯片**（`0a12:0001`）的 USB 蓝牙适配器连马桶。
 两个绕不过去的问题：
 
 **① 芯片本身有 bug**
@@ -67,8 +71,8 @@ ESP32-S3 开发板有**两个 Type-C**：
 ## 快速开始
 
 ```bash
-git clone https://github.com/olivvvver/jomoo-zd6260-esp.git
-cd jomoo-zd6260-esp
+git clone https://github.com/olivvvver/jomoo-zd6260-gatttool-web.git
+cd jomoo-zd6260-gatttool-web/esp
 ```
 
 ### 1. 插线验证
@@ -174,7 +178,7 @@ ap_password: "..."        # 至少 8 位
 pip install bleak-esphome
 ```
 
-然后用标准 bleak 接口去扫/连马桶 —— 这步属于配套项目的后续开发。
+然后用标准 bleak 接口去扫/连马桶 —— 这步属于主项目的后续开发。
 
 ---
 
@@ -256,7 +260,7 @@ Must contain exactly one of chipset, bit0_high.
 ### 5. 装 esphome 会降级 bleak
 
 esphome 的 `aioesphomeapi` 依赖 `bleak<4`，会把 `bleak 3.1.0` 降到 `3.0.2`。
-配套项目 `src/protocol.py` 用的 `BleakScanner` / `BleakClient` 不受影响（已实测）。
+主项目 [`../src/protocol.py`](../src/protocol.py) 用的 `BleakScanner` / `BleakClient` 不受影响（已实测）。
 
 顺带：bleak 3.x **没有 `__version__` 属性**，要查版本用：
 
@@ -293,9 +297,9 @@ find .esphome/build/jomoo-proxy/build -newermt '-2 minutes' -type f | wc -l
 
 ---
 
-## 与配套项目的关系
+## 与主项目的关系
 
-| | jomoo-zd6260-gatttool-web | 本项目 |
+| | 主项目（gatttool） | 本目录（ESPHome） |
 |---|---|---|
 | 连接方式 | USB 蓝牙适配器 + gatttool 裸 HCI | ESP32 BLE 代理 |
 | 主机需在附近 | 是（门一关就断） | 否 |
@@ -303,7 +307,7 @@ find .esphome/build/jomoo-proxy/build -newermt '-2 minutes' -type f | wc -l
 | 主要解决 | 协议逆向、远程控制面板 | 信号距离、稳定性 |
 | 依赖 | CSR 适配器 | ESP32-S3 |
 
-两者共用同一套 **F3F4 私有协议**，协议细节见配套项目的 `docs/`。
+两者共用同一套 **F3F4 私有协议**，协议细节见上级目录的 [`docs/`](../docs/)。
 
 ---
 

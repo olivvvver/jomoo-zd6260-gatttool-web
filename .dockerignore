@@ -13,6 +13,8 @@ docs/
 custom_components/
 tools/
 web/debug.html
+# ESP32 代理（另一条路线，含 .esphome 构建缓存，别塞进镜像）
+esp/
 
 # ===== 杂项 =====
 __pycache__/
