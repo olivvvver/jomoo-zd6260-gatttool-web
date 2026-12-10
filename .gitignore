@@ -1,0 +1,39 @@
+# ===== 隐私配置：绝对不要提交 =====
+.env
+.env.local
+config/
+*.pem
+*.key
+token
+
+# 抓包与快照（含真实设备数据）
+*.btsnoop
+*.snoop
+调试台/snapshot.json
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# ===== 系统 =====
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# ===== 编辑器 =====
+.idea/
+.vscode/
+*.code-workspace
+
+# ===== 其他 =====
+*.zip
+*.log
+
+# ===== 第三方反编译源码（涉及版权与合规，不公开） =====
+参考资料/小程序源码/

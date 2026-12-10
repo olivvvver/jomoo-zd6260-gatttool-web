@@ -1,0 +1,23 @@
+{
+  "config": {
+    "flow_title": "九牧智能马桶 {name}",
+    "step": {
+      "confirm": {
+        "description": "发现九牧设备 {name}（MAC {address}）。确认添加为 ZD6260 马桶？",
+        "title": "发现九牧马桶"
+      },
+      "user": {
+        "description": "输入马桶的蓝牙 MAC 地址（AA:BB:CC:DD:EE:FF）",
+        "data": { "address": "蓝牙地址" },
+        "title": "手动添加九牧马桶"
+      }
+    },
+    "error": {
+      "not_found": "蓝牙范围内没有找到这个地址，请确认马桶通电且在附近"
+    },
+    "abort": {
+      "already_configured": "设备已添加",
+      "no_devices_found": "未发现设备"
+    }
+  }
+}

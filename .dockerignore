@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+*.pyo
+
+# 隐私配置（靠卷挂载，不进镜像）
+config/
+.env
+.env.*
+!.env.example
+
+参考资料/
+调试台/index.html
+调试台/server.py
+调试台/protocol.js
+调试台/snapshot.json
+jomoo-zd6260-ha.zip
+*.md
+install.sh
+start_daemon.sh
+test_daemon.py
+jomoo_gatt.py
+jomoo-daemon.service
+README.md

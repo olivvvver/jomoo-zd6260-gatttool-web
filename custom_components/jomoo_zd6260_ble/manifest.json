@@ -1,0 +1,33 @@
+{
+  "domain": "jomoo_zd6260_ble",
+  "name": "JOMOO Smart Toilet (ZD6260)",
+  "bluetooth": [
+    {
+      "service_uuid": "0000ffe0-0000-1000-8000-00805f9b34fb",
+      "connectable": true
+    },
+    {
+      "local_name": "JOMOO*",
+      "connectable": true
+    },
+    {
+      "local_name": "JMMO*",
+      "connectable": true
+    },
+    {
+      "local_name": "KeMu*",
+      "connectable": true
+    }
+  ],
+  "categories": [
+    "appliances_cleaning"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "bluetooth"
+  ],
+  "documentation": "https://github.com/sxz799/jomoo_sq9650_ble",
+  "iot_class": "local_push",
+  "requirements": [],
+  "version": "0.1.0"
+}

@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>九牧 ZD6260 蓝牙调试台</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font: 16px/1.5 system-ui, "PingFang SC", "Noto Sans SC", sans-serif;
+         margin: 0; padding: 12px 12px 40px; background: #111; color: #e8e8e8; }
+  h1 { font-size: 19px; margin: 4px 0 10px; }
+  h2 { font-size: 15px; margin: 18px 0 8px; color: #9ad; }
+  button { font: inherit; font-size: 15px; padding: 10px 12px; margin: 3px 4px 3px 0;
+           border-radius: 10px; border: 1px solid #3a3a3a; background: #222; color: #eee; }
+  button:active { background: #333; }
+  button.primary { background: #1b5e20; border-color: #2e7d32; }
+  button.danger  { background: #7f1d1d; border-color: #991b1b; }
+  button:disabled { opacity: .4; }
+  .card { background: #191919; border: 1px solid #2a2a2a; border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 15px; }
+  .kv span:nth-child(odd) { color: #aaa; }
+  .kv b { font-weight: 600; }
+  .bad { color: #ff6b6b; } .good { color: #4ade80; } .warn { color: #fbbf24; }
+  #log { font: 12px/1.45 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all;
+         background: #0b0b0b; border: 1px solid #262626; border-radius: 10px;
+         padding: 8px; max-height: 320px; overflow: auto; }
+  .log-rx { color: #7dd3fc; } .log-tx { color: #fca5a5; } .log-sys { color: #9ca3af; }
+  #st { font-size: 14px; padding: 8px 10px; border-radius: 10px; background: #1a1a1a; }
+</style>
+</head>
+<body>
+<h1>九牧 ZD6260 蓝牙调试台</h1>
+<p style="font-size:13px;color:#999;margin:0 0 10px">
+  直接对马桶走小程序同款 BLE 协议，不经过九牧智联。先「连接马桶」→ 自动查询状态 → 再试动作。</p>
+
+<div id="st">状态：未连接</div>
+
+<div style="margin-top:10px">
+  <button class="primary" id="btnConnect">连接马桶</button>
+  <button id="btnQuery">查询状态</button>
+  <button id="btnDisconnect">断开</button>
+  <button id="btnClear">清空日志</button>
+</div>
+
+<h2>马桶状态</h2>
+<div class="card"><div class="kv" id="state">（尚未收到状态帧）</div></div>
+<div class="card" style="font-size:13px;color:#888" id="seen">已收到的帧类型：—</div>
+
+<h2>动作（会发 19 字节全量参数帧）</h2>
+<div>
+  <button data-act="flush_small" class="primary">小冲</button>
+  <button data-act="flush_large" class="primary">大冲</button>
+  <button data-act="stop" class="danger">停止</button>
+</div>
+<div>
+  <button data-act="cover_open">开盖</button>
+  <button data-act="cover_close">关盖</button>
+  <button data-act="cover_ring_open">开盖开圈</button>
+</div>
+<div>
+  <button data-act="hip_wash">臀洗</button>
+  <button data-act="woman_wash">妇洗</button>
+  <button data-act="dry">暖风</button>
+  <button data-act="defecation_wash">助便洗</button>
+  <button data-act="nozzle_clean">喷嘴清洁</button>
+  <button data-act="auto_temp">四季温感(切换)</button>
+</div>
+
+<h2>设置开关（0x1F / 0x19）</h2>
+<div id="switches"></div>
+
+<h2>日志（收发原始帧）</h2>
+<div id="log"></div>
+
+<script src="./protocol.js"></script>
+<script>
+const P = window.JomooProto;
+const $ = (id) => document.getElementById(id);
+const state = P.newState();
+let device = null, chara = null, connected = false;
+
+const ACT_ORDER = {
+  stop: P.ORDER.STOP, flush_small: P.ORDER.FLUSH_SMALL, flush_large: P.ORDER.FLUSH_LARGE,
+  cover_open: P.ORDER.COVER_OPEN, cover_close: P.ORDER.COVER_CLOSE,
+  cover_ring_open: P.ORDER.COVER_RING_OPEN, hip_wash: P.ORDER.HIP,
+  auto_temp: P.ORDER.AUTO_TEMP,
+  woman_wash: P.ORDER.WOMAN, dry: P.ORDER.DRY,
+  defecation_wash: P.ORDER.DEFECATION, nozzle_clean: P.ORDER.NOZZLE_CLEAN,
+};
+const ACT_NAME = {
+  stop: '停止', flush_small: '小冲', flush_large: '大冲', cover_open: '开盖',
+  cover_close: '关盖', cover_ring_open: '开盖开圈', hip_wash: '臀洗',
+  woman_wash: '妇洗', dry: '暖风', defecation_wash: '助便洗', nozzle_clean: '喷嘴清洁',
+  auto_temp: '四季温感',
+};
+
+// 0x1F 设置帧：(开, 关)
+const SETTINGS = {
+  foot_sensor:        { name: '脚感控制', on: [0x1f, 0x24, 0x01], off: [0x1f, 0x24, 0x02] },
+  pre_wetting:        { name: '预湿润',   on: [0x1f, 0x30, 0x04], off: [0x1f, 0x30, 0x00] },
+  close_cover_flush:  { name: '关盖冲厕', on: [0x1f, 0x25, 0x01], off: [0x1f, 0x25, 0x02] },
+};
+// 走 0x19 参数帧的开关
+const PARAM_SWITCH = { auto_flush: '自动冲水', auto_cover: '自动翻盖', light_sensor: '光感夜灯' };
+
+function setStatus(text, cls) {
+  $('st').className = cls || '';
+  $('st').textContent = '状态：' + text;
+}
+function now() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+}
+function post(path, obj) {
+  fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(obj) }).catch(() => {});
+}
+function log(text, cls) {
+  post('/api/log', { t: now(), text, cls: cls || 'sys' });
+  const el = $('log');
+  const line = document.createElement('div');
+  line.className = 'log-' + (cls || 'sys');
+  line.textContent = `${now()}  ${text}`;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderState() {
+  const rows = [
+    ['工作状态', P.CLEAN_MODE[state.work_mode] || '待机'],
+    ['着座', state.on_seat ? '是' : '否'],
+    ['盖板', state.cover_open ? '打开' : '关闭'],
+    ['座圈', state.ring_open ? '打开' : '关闭'],
+    ['冲水中', (state.flush_small || state.flush_large) ? '是' : '否'],
+    ['座温', lv('seat_temp')], ['水温', lv('water_temp')], ['风温', lv('air_temp')],
+    ['臀洗水压', lv('hip_pressure')], ['妇洗水压', lv('woman_pressure')],
+    ['臀洗喷嘴', lv('hip_nozzle')], ['妇洗喷嘴', lv('woman_nozzle')],
+    ['宽幅', lv('wide_wash')],
+    ['自动冲水', state.auto_flush ? '开' : '关'],
+    ['自动翻盖', state.auto_cover ? '开' : '关'],
+    ['光感夜灯', state.light_sensor ? '开' : '关'],
+    ['脚感', state.foot_sensor ? '开' : '关'],
+    ['预湿润', state.pre_wetting ? '开' : '关'],
+    ['关盖冲厕', state.close_cover_flush ? '开' : '关'],
+  ];
+  if (state.filter_level !== null) rows.push(['滤芯剩余', state.filter_level + ' %']);
+  if (state.remain_time) rows.push(['剩余时间', state.remain_time + ' 秒']);
+  const faults = Object.keys(state.faults || {});
+  if (faults.length) rows.push(['故障', faults.join('，')]);
+  $('state').innerHTML = rows.map(([k, v]) =>
+    `<span>${k}</span><b>${v}</b>`).join('');
+  const seen = Object.keys(state.seen);
+  $('seen').textContent = '已收到的帧类型：' + (seen.length ? seen.join(' / ') : '—')
+    + (seen.includes('FA') || seen.includes('E2') ? '（参数已就绪，可动作）' : '（还没拿到参数快照）');
+  // 更新开关按钮状态
+  for (const [key, label] of Object.entries(PARAM_SWITCH)) {
+    const btn = document.getElementById('sw_' + key);
+    if (btn) btn.textContent = `${label}：${state[key] ? '开' : '关'}`;
+  }
+  for (const key of Object.keys(SETTINGS)) {
+    const btn = document.getElementById('sw_' + key);
+    if (btn) btn.textContent = `${SETTINGS[key].name}：${state[key] ? '开' : '关'}`;
+  }
+  post('/api/snapshot', {
+    state, seen: Object.keys(state.seen), faults: state.faults,
+    work: P.CLEAN_MODE[state.work_mode] || '待机',
+  });
+}
+function lv(key) {
+  const v = state[key];
+  const table = P.LEVELS[key];
+  if (v === null || v === undefined) return '—';
+  return `${v}（${table[Math.min(v, table.length - 1)]}）`;
+}
+
+function buildSwitchButtons() {
+  const box = $('switches');
+  box.innerHTML = '';
+  for (const [key, label] of Object.entries(PARAM_SWITCH)) {
+    const b = document.createElement('button');
+    b.id = 'sw_' + key; b.textContent = label;
+    b.onclick = () => toggleParam(key);
+    box.appendChild(b);
+  }
+  for (const key of Object.keys(SETTINGS)) {
+    const b = document.createElement('button');
+    b.id = 'sw_' + key; b.textContent = SETTINGS[key].name;
+    b.onclick = () => toggleSetting(key);
+    box.appendChild(b);
+  }
+}
+
+async function send(bytes, label) {
+  if (!chara) { setStatus('未连接', 'bad'); return; }
+  const hex = P.hex(bytes);
+  try {
+    if (chara.properties.writeWithoutResponse) {
+      await chara.writeValueWithoutResponse(bytes);
+    } else {
+      await chara.writeValueWithResponse(bytes);
+    }
+    log(`发 ${label || ''} ${hex}`, 'tx');
+  } catch (e) {
+    log(`发送失败：${e.message}`, 'sys');
+    setStatus('发送失败：' + e.message, 'bad');
+  }
+}
+
+function readyForAction() {
+  if (!(state.seen.FA || state.seen.E2)) {
+    log('还没收到 FA/E2 参数快照，拒绝发动作帧（否则会把档位写程 0）', 'sys');
+    setStatus('请先「查询状态」，等拿到参数后再说', 'warn');
+    return false;
+  }
+  return true;
+}
+
+async function doAction(key) {
+  if (!connected) { setStatus('未连接', 'bad'); return; }
+  if (!readyForAction()) return;
+  const frame = P.actionFrame(state, ACT_ORDER[key]);
+  await send(frame, (ACT_NAME[key] || '') + ' ');
+  setTimeout(() => query(), 700);
+}
+
+async function toggleParam(key) {
+  if (!connected) { setStatus('未连接', 'bad'); return; }
+  if (!readyForAction()) return;
+  state[key] = state[key] ? 0 : 1;
+  renderState();
+  await send(P.paramFrame(state), `参数帧(${PARAM_SWITCH[key]}→${state[key] ? '开' : '关'}) `);
+}
+
+async function toggleSetting(key) {
+  if (!connected) { setStatus('未连接', 'bad'); return; }
+  const cfg = SETTINGS[key];
+  const on = !state[key];
+  state[key] = on ? 1 : 0;
+  renderState();
+  await send(P.buildFrame(cfg[on ? 'on' : 'off'][0], cfg[on ? 'on' : 'off'].slice(1)), `${cfg.name}→${on ? '开' : '关'} `);
+}
+
+async function query() {
+  await send(P.QUERY_STATE, '状态查询 ');
+}
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    setStatus('这个浏览器不支持 Web Bluetooth，请用 Chrome', 'bad');
+    return;
+  }
+  // 分阶段计时，卡住时能一眼看出停在哪一步（见下方 45 秒超时兜底）
+  const t0 = performance.now();
+  const step = (name) => {
+    const ms = Math.round(performance.now() - t0);
+    log(`[+${ms}ms] ${name}`, 'sys');
+  };
+  try {
+    setStatus('正在选择马桶…', 'warn');
+    device = await navigator.bluetooth.requestDevice({
+      filters: [
+        { namePrefix: 'JOMOO' }, { namePrefix: 'JMMO' }, { namePrefix: 'KeMu' },
+        { services: [P.SERVICE_UUID] },
+      ],
+      optionalServices: [P.SERVICE_UUID],
+    });
+    step(`已选中 ${device.name || device.id}`);
+
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    setStatus('正在建立 GATT 连接…（Linux 上若卡住多为此步）', 'warn');
+
+    // Chrome 的 gatt.connect() 没有超时参数，卡住会一直挂起，这里自己兜底
+    const timeout = new Promise((_, rej) => setTimeout(
+      () => rej(new Error('GATT 连接超时 45 秒，卡在 gatt.connect()')), 45000));
+    const server = await Promise.race([device.gatt.connect(), timeout]);
+    step('GATT 已连接');
+
+    const service = await server.getPrimaryService(P.SERVICE_UUID);
+    step('已取得 FFE0 服务');
+    chara = await service.getCharacteristic(P.CHAR_UUID);
+    step('已取得 FFE1 特征');
+    await chara.startNotifications();
+    step('通知已开启');
+    chara.addEventListener('characteristicvaluechanged', onNotify);
+    connected = true;
+    setStatus(`已连接 ${device.name || device.id}`, 'good');
+    log(`已连接 ${device.name || ''} ${device.id}`, 'sys');
+    log('写属性：' + ['write', 'writeWithoutResponse', 'notify']
+      .map(k => `${k}=${!!chara.properties[k]}`).join(' '), 'sys');
+    await query();
+    setTimeout(query, 1000);
+  } catch (e) {
+    const ms = Math.round(performance.now() - t0);
+    log(`连接失败（+${ms}ms）：` + e.message, 'sys');
+    setStatus('连接失败：' + e.message, 'bad');
+    if (device && device.gatt && device.gatt.connected) {
+      try { device.gatt.disconnect(); } catch (_) { /* ignore */ }
+    }
+  }
+}
+
+function onDisconnected() {
+  connected = false; chara = null;
+  setStatus('已断开', 'warn');
+  log('设备断开', 'sys');
+}
+
+function onNotify(event) {
+  const bytes = new Uint8Array(event.target.value.buffer);
+  const res = P.applyFrame(state, bytes);
+  const tag = res.name || '?';
+  log(`收 [${tag}] ${P.hex(bytes)} ${res.ok ? '' : '（' + res.why + '）'}`
+      + (res.echo ? '（设备回显）' : ''), 'rx');
+  if (res.applied) {
+    renderState();
+    if (!window.__firstState) {
+      window.__firstState = true;
+      setStatus('已拿到状态', 'good');
+    }
+  }
+}
+
+$('btnConnect').onclick = connect;
+$('btnQuery').onclick = query;
+$('btnDisconnect').onclick = async () => {
+  if (device && device.gatt.connected) device.gatt.disconnect();
+  connected = false;
+  setStatus('已断开', 'warn');
+};
+$('btnClear').onclick = () => { $('log').innerHTML = ''; };
+
+// ---- AI 远程控制通道：轮询 /api/cmd，执行后结果通过 /api/log 回传 ----
+async function runRemote(c) {
+  try {
+    if (c.cmd === 'query') await query();
+    else if (c.cmd === 'action') await doAction(c.key);
+    else if (c.cmd === 'param') await toggleParam(c.key);
+    else if (c.cmd === 'setting') await toggleSetting(c.key);
+    else if (c.cmd === 'raw') {
+      const bytes = Uint8Array.from(c.hex.match(/../g).map((h) => parseInt(h, 16)));
+      await send(bytes, '远程原始 ');
+    } else if (c.cmd === 'paramset') {
+      Object.assign(state, c.values || {});
+      renderState();
+      await send(P.paramFrame(state), '远程参数帧 ');
+    } else {
+      log('未知远程命令：' + JSON.stringify(c), 'sys');
+    }
+  } catch (e) {
+    log('远程命令执行失败：' + e.message, 'sys');
+  }
+}
+setInterval(async () => {
+  try {
+    const r = await fetch('/api/cmd', { cache: 'no-store' });
+    const j = await r.json();
+    for (const c of (j.cmds || [])) await runRemote(c);
+  } catch (e) { /* 服务没开就算了 */ }
+}, 1200);
+document.querySelectorAll('[data-act]').forEach((el) => {
+  el.onclick = () => doAction(el.dataset.act);
+});
+document.addEventListener('visibilitychange', () => {
+  // 页面切后台回来时，蓝牙可能已断，只做提示
+  if (document.visibilityState === 'visible' && device && !device.gatt.connected && connected) {
+    onDisconnected();
+  }
+});
+
+buildSwitchButtons();
+renderState();
+setStatus('未连接（先点「连接马桶」）', 'warn');
+</script>
+</body>
+</html>

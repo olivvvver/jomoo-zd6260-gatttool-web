@@ -1,0 +1,22 @@
+{
+  "config": {
+    "flow_title": "JOMOO Smart Toilet {name}",
+    "step": {
+      "confirm": {
+        "description": "Found {name} (MAC {address}). Add as a ZD6260 toilet?",
+        "title": "JOMOO toilet found"
+      },
+      "user": {
+        "description": "Enter the toilet's BLE MAC address (AA:BB:CC:DD:EE:FF)",
+        "data": { "address": "Bluetooth address" },
+        "title": "Add JOMOO toilet manually"
+      }
+    },
+    "error": {
+      "not_found": "Device not found in Bluetooth range"
+    },
+    "abort": {
+      "already_configured": "Device already configured"
+    }
+  }
+}

@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>九牧马桶 · 远程控制</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1115; --card:#181b21; --line:#262a33;
+          --txt:#e6e8ec; --dim:#8b93a1; --acc:#4f9cf9; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { font: 16px/1.55 system-ui, -apple-system, "PingFang SC", "Noto Sans SC", sans-serif;
+         margin:0; padding:14px 14px 60px; background:var(--bg); color:var(--txt);
+         max-width:640px; margin-inline:auto; }
+  h1 { font-size:19px; margin:2px 0 12px; font-weight:650; }
+  h2 { font-size:13px; margin:20px 0 8px; color:var(--dim); font-weight:600;
+       letter-spacing:.06em; text-transform:uppercase; }
+  button { font:inherit; font-size:15px; padding:12px 14px; margin:0;
+           border-radius:12px; border:1px solid var(--line); background:#20242c;
+           color:var(--txt); cursor:pointer; transition:.12s; }
+  button:active { transform:scale(.97); background:#2a2f39; }
+  button.primary { background:#12341f; border-color:#1f5c34; color:#b8f0c9; }
+  button.danger  { background:#3a1616; border-color:#5c2020; color:#ffb8b8; }
+  button:disabled { opacity:.38; cursor:not-allowed; transform:none; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px;
+          padding:12px 14px; margin:8px 0; }
+  .kv { display:grid; grid-template-columns:1fr auto; gap:7px 12px; font-size:15px; }
+  .kv span:nth-child(odd) { color:var(--dim); }
+  .kv b { font-weight:600; font-variant-numeric:tabular-nums; }
+  .bad{color:#ff7b7b} .good{color:#54e08a} .warn{color:#f5c451} .dim{color:var(--dim)}
+  #st { font-size:14px; padding:10px 12px; border-radius:12px; background:var(--card);
+        border:1px solid var(--line); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  input { font:inherit; font-size:15px; padding:12px; border-radius:12px; width:100%;
+          border:1px solid var(--line); background:#14171d; color:var(--txt); }
+  #log { font:12px/1.5 ui-monospace,SFMono-Regular,monospace; white-space:pre-wrap;
+         word-break:break-all; background:#0a0c10; border:1px solid var(--line);
+         border-radius:12px; padding:10px; max-height:240px; overflow:auto; }
+  .log-rx{color:#7dd3fc} .log-tx{color:#fca5a5} .log-sys{color:#8b93a1}
+  .pill { display:inline-block; font-size:12px; padding:2px 9px; border-radius:99px;
+          background:#22262e; color:var(--dim); margin-left:6px; vertical-align:2px; }
+  .pill.ok { background:#12341f; color:#8ce0a8; }
+  .pill.warn { background:#3a2f10; color:#f5c451; }
+  /* 数据过期横幅 */
+  .banner { border-radius:12px; padding:11px 13px; margin:8px 0; font-size:14px;
+            line-height:1.55; border:1px solid; }
+  .banner.warn   { background:#2b2410; border-color:#5c4a18; color:#f5c451; }
+  .banner.danger { background:#2e1414; border-color:#5c2020; color:#ffb8b8; }
+  .banner-sub { color:#c9a3a3; font-size:12.5px; }
+  .banner.warn .banner-sub { color:#bfa87a; }
+  /* 过期数据整体降饱和，和实时数据区分 */
+  .kv.stale-data { opacity:.55; filter:saturate(.5); }
+  .card.danger { border-color:#5c2020; }
+  .hidden { display:none !important; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row > input { flex:1; }
+</style>
+</head>
+<body>
+
+<h1>九牧马桶 <span id="pill" class="pill">未登录</span></h1>
+
+<!-- 登录 -->
+<div id="login" class="card">
+  <div class="dim" style="font-size:14px;margin-bottom:10px">
+    输入访问令牌（服务端 <code>~/.config/jomoo/token</code> 里的那串）。
+    只需输入一次，之后存在本机浏览器里。
+  </div>
+  <div class="row">
+    <input id="token" type="password" placeholder="访问令牌" autocomplete="current-password">
+    <button class="primary" id="btnLogin">进入</button>
+  </div>
+  <div id="loginErr" class="bad" style="font-size:13px;margin-top:8px"></div>
+</div>
+
+<!-- 主体 -->
+<div id="main" class="hidden">
+
+  <div id="st">状态：加载中…</div>
+
+  <!-- 数据过期横幅：由 renderState 控制显隐 -->
+  <div id="banner" class="banner danger hidden"></div>
+
+  <h2>马桶状态</h2>
+  <div class="card"><div class="kv" id="state">（等待数据）</div></div>
+  <div class="card dim" style="font-size:13px" id="meta">—</div>
+
+  <h2>冲水</h2>
+  <div class="grid2">
+    <button class="primary" data-act="flush_small">小冲</button>
+    <button class="danger" data-act="stop">停止</button>
+  </div>
+
+  <h2>其他</h2>
+  <div class="grid2">
+    <button id="btnRefresh">刷新状态</button>
+    <button id="btnClear">清空日志</button>
+  </div>
+
+  <h2>日志</h2>
+  <div id="log"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const TOKEN_KEY = 'jomoo_token';
+let token = localStorage.getItem(TOKEN_KEY) || '';
+let busy = false;
+
+const CLEAN_MODE = {
+  0:'待机',101:'臀洗',102:'妇洗',103:'暖风烘干',104:'助便洗',105:'自动臀洗',
+  106:'自动妇洗',107:'喷嘴清洁',108:'更换喷嘴',109:'舒适坐浴',110:'红光/蓝光',111:'柔雾洗',
+};
+const LEVELS = {
+  seat_temp:['常温','最低','偏低','标准','偏高','最高'],
+  water_temp:['常温','最低','偏低','标准','偏高','最高'],
+  air_temp:['常温','低','标准','高'],
+  hip_pressure:['最弱','偏弱','标准','偏强','最强'],
+  woman_pressure:['最弱','偏弱','标准','偏强','最强'],
+  hip_nozzle:['最后','偏后','标准','偏前','最前'],
+  woman_nozzle:['最后','偏后','标准','偏前','最前'],
+};
+
+function setStatus(text, cls) {
+  const el = $('st');
+  el.className = cls || '';
+  el.textContent = '状态：' + text;
+}
+function setPill(text, cls) {
+  const el = $('pill');
+  el.textContent = text;
+  el.className = 'pill ' + (cls || '');
+}
+function nowStr() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function log(text, cls) {
+  const el = $('log');
+  const line = document.createElement('div');
+  line.className = 'log-' + (cls || 'sys');
+  line.textContent = `${nowStr()}  ${text}`;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+  while (el.childElementCount > 300) el.removeChild(el.firstChild);
+}
+
+// 令牌只允许 URL-safe 字符（A-Z a-z 0-9 - _），其余一律剔除
+// 粘贴时常混进全角空格、中文标点、零宽字符，这些放进 HTTP 头会让 fetch 直接抛错
+function cleanToken(s) {
+  let v = (s || '').replace(/[^A-Za-z0-9\-_]/g, '');
+  // 有人会把整个 "Bearer xxx" 粘进来
+  v = v.replace(/^Bearer/i, '');
+  return v;
+}
+
+async function api(path, opts = {}) {
+  const tok = cleanToken(token);
+  if (token && tok !== token) {
+    // 存的是脏数据，就地纠正
+    token = tok;
+    localStorage.setItem(TOKEN_KEY, tok);
+  }
+  // 服务端单次 BLE 读取已限 12 秒，给 30 秒兜底，避免无限转圈
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeout || 30000);
+  let res;
+  try {
+    res = await fetch(path, {
+      ...opts,
+      signal: ctrl.signal,
+      headers: { 'Authorization': 'Bearer ' + tok, ...(opts.headers || {}) },
+    });
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      throw new Error('请求超时（30 秒无响应），马桶可能连不上');
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res.status === 401) {
+    localStorage.removeItem(TOKEN_KEY);
+    token = '';
+    showLogin('令牌无效或已过期');
+    throw new Error('未授权');
+  }
+  if (res.status === 429) {
+    const e = await res.json().catch(() => ({}));
+    showLogin(e.error || '认证失败次数过多，请稍后再试');
+    throw new Error('已被限流');
+  }
+  return res.json();
+}
+
+function showLogin(msg) {
+  $('login').classList.remove('hidden');
+  $('main').classList.add('hidden');
+  setPill('未登录', 'warn');
+  if (msg) $('loginErr').textContent = msg;
+}
+
+function level(key, idx) {
+  if (idx === null || idx === undefined) return '—';
+  const arr = LEVELS[key];
+  return arr ? `${idx} ${arr[Math.min(idx, arr.length - 1)] || ''}`.trim() : String(idx);
+}
+
+function renderState(d) {
+  const s = d.state || {};
+  const rows = [
+    ['工作状态', CLEAN_MODE[s.work_mode] || '待机'],
+    ['着座', s.on_seat ? '是' : '否'],
+    ['盖板', s.cover_open ? '打开' : '关闭'],
+    ['座圈', s.ring_open ? '打开' : '关闭'],
+    ['冲水中', (s.flush_small || s.flush_large) ? '是' : '否'],
+    ['座温', level('seat_temp', s.seat_temp)],
+    ['水温', level('water_temp', s.water_temp)],
+    ['风温', level('air_temp', s.air_temp)],
+    ['臀洗水压', level('hip_pressure', s.hip_pressure)],
+    ['妇洗水压', level('woman_pressure', s.woman_pressure)],
+    ['臀洗喷嘴', level('hip_nozzle', s.hip_nozzle)],
+    ['妇洗喷嘴', level('woman_nozzle', s.woman_nozzle)],
+    ['宽幅', s.wide_wash ?? '—'],
+    ['自动冲水', s.auto_flush ? '开' : '关'],
+    ['自动翻盖', s.auto_cover ? '开' : '关'],
+    ['光感夜灯', s.light_sensor ? '开' : '关'],
+    ['脚感', s.foot_sensor ? '开' : '关'],
+    ['预湿润', s.pre_wetting ? '开' : '关'],
+    ['关盖冲厕', s.close_cover_flush ? '开' : '关'],
+    ['滤芯剩余', s.filter_level === null || s.filter_level === undefined
+                  ? '—' : s.filter_level + '%'],
+  ];
+  if (s.faults && Object.keys(s.faults).length) {
+    rows.unshift(['⚠ 故障', Object.keys(s.faults).join('、')]);
+  }
+  $('state').innerHTML = rows.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('');
+
+  const age = d.age_sec;
+  const when = d.updated || '未知';
+
+  // 数据时效分级：>30s 算陈旧，>5min 算严重过期
+  // 弱信号下缓存很容易被误当成实时，必须显式提示
+  let ageText = '';
+  if (age !== null && age !== undefined) {
+    if (age < 60) ageText = `${Math.round(age)} 秒前`;
+    else if (age < 3600) ageText = `${Math.round(age / 60)} 分钟前`;
+    else ageText = `${(age / 3600).toFixed(1)} 小时前`;
+  }
+
+  const STALE_SEC = 30;      // 超过这个时间就提示数据不新鲜
+  const DEAD_SEC = 300;      // 超过这个时间基本等于失联
+  const isOld = age !== null && age !== undefined && age > STALE_SEC;
+  const isDead = age !== null && age !== undefined && age > DEAD_SEC;
+
+  // 顶部横幅：过期时醒目显示
+  const banner = $('banner');
+  if (banner) {
+    if (isDead || d.stale) {
+      banner.className = 'banner danger';
+      banner.innerHTML = `<b>⚠ 数据已过期</b>　最后一次成功读取：${ageText}` +
+        (d.error ? `<br><span class="banner-sub">原因：${d.error}</span>` : '') +
+        `<br><span class="banner-sub">下面的状态不是实时的，按钮也可能失败。</span>`;
+      banner.classList.remove('hidden');
+    } else if (isOld) {
+      banner.className = 'banner warn';
+      banner.innerHTML = `<b>数据有 ${ageText}</b>　正在尝试刷新…`;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
+
+  // 状态表格：过期时整块降饱和度，视觉上和"实时"区分开
+  const stateEl = $('state');
+  stateEl.classList.toggle('stale-data', isOld || d.stale);
+
+  let meta = `数据时间 ${when}`;
+  if (ageText) meta += `（${ageText}）`;
+  if (d.stale) meta += `  ⚠ 本次连接失败：${d.error || '未知'}，显示的是缓存`;
+  $('meta').textContent = meta;
+  $('meta').className = 'card ' + (isDead || d.stale ? 'danger' : isOld ? 'warn' : 'dim');
+  $('meta').style.fontSize = '13px';
+}
+
+async function loadState(refresh) {
+  setStatus(refresh ? '正在连接马桶读取…（最长 12 秒）' : '读取中…', 'warn');
+  try {
+    const d = await api('/api/state' + (refresh ? '?refresh=1' : ''));
+    if (d.ok) {
+      renderState(d);
+      setStatus(d.stale ? '已显示缓存（本次未连上）' : '已更新',
+                d.stale ? 'warn' : 'good');
+      setPill('已连接', d.stale ? 'warn' : 'ok');
+      log(`状态${d.stale ? '（缓存）' : '更新'} ok=${d.ok} 帧数=${(d.frames || []).length}`, 'rx');
+    } else {
+      setStatus('读不到状态：' + (d.error || '未知'), 'bad');
+      setPill('离线', 'warn');
+      log('读取失败：' + (d.error || '未知'), 'sys');
+    }
+  } catch (e) {
+    setStatus('请求失败：' + e.message, 'bad');
+  }
+}
+
+async function doAction(name) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll('[data-act]').forEach(b => b.disabled = true);
+  setStatus(`正在下发「${name}」…`, 'warn');
+  try {
+    const d = await api('/api/action/' + name, { method: 'POST' });
+    if (d.ok) {
+      log(`下发 ${d.label || name} → ${d.frame}  回显=${d.echo}`, 'tx');
+      setStatus(`已下发${d.label || name}${d.echo ? '，设备已确认' : '，未收到回显'}`,
+                d.echo ? 'good' : 'warn');
+      setTimeout(() => loadState(true), 1200);
+    } else {
+      setStatus('动作失败：' + (d.error || '未知'), 'bad');
+      log('动作失败：' + (d.error || '未知'), 'sys');
+    }
+  } catch (e) {
+    setStatus('请求失败：' + e.message, 'bad');
+  } finally {
+    busy = false;
+    document.querySelectorAll('[data-act]').forEach(b => b.disabled = false);
+  }
+}
+
+async function enter() {
+  const raw = $('token').value;
+  const tok = cleanToken(raw);
+  if (!tok) { $('loginErr').textContent = '请输入令牌'; return; }
+  if (tok !== raw.trim()) {
+    $('loginErr').textContent =
+      '令牌里有非法字符（空格、中文标点等）已自动去除，请核对：' + tok;
+  } else {
+    $('loginErr').textContent = '';
+  }
+  token = tok;
+  localStorage.setItem(TOKEN_KEY, tok);
+  await boot();
+}
+
+async function boot() {
+  // 清洗历史脏令牌（老版本可能存进了非 ASCII 字符）
+  const saved = cleanToken(token);
+  if (saved !== token) {
+    token = saved;
+    if (saved) localStorage.setItem(TOKEN_KEY, saved);
+    else localStorage.removeItem(TOKEN_KEY);
+  }
+  if (!token) { showLogin(); return; }
+  try {
+    const h = await fetch('/api/health').then(r => r.json());
+    log(`服务在线 ${h.address || ''}`, 'sys');
+  } catch (e) {
+    showLogin('连不上服务端：' + e.message);
+    return;
+  }
+  $('login').classList.add('hidden');
+  $('main').classList.remove('hidden');
+  setPill('已登录', 'ok');
+  await loadState(false);
+}
+
+$('btnLogin').onclick = enter;
+$('token').onkeydown = (e) => { if (e.key === 'Enter') enter(); };
+$('btnRefresh').onclick = () => loadState(true);
+$('btnClear').onclick = () => { $('log').innerHTML = ''; };
+document.querySelectorAll('[data-act]').forEach(b => {
+  b.onclick = () => doAction(b.dataset.act);
+});
+
+// 页面回到前台时刷新（手机切回来能自动更新）
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && token && !busy) loadState(false);
+});
+
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+[Unit]
+Description=JOMOO ZD6260 BLE Toilet Daemon (gatttool channel)
+After=bluetooth.service network-online.target
+Wants=network-online.target
+Requires=bluetooth.service
+# 允许无限重启：BLE 偶发失败要能自愈
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# gatttool 需要开原始 HCI socket，必须 root
+User=root
+Group=root
+
+# >>> 改成你的实际路径 <<<
+WorkingDirectory=/path/to/jomoo-zd6260-ha
+EnvironmentFile=/path/to/jomoo-zd6260-ha/.env
+ExecStart=/usr/bin/python3 /path/to/jomoo-zd6260-ha/jomoo_daemon.py --host :: --port 8443
+
+Restart=always
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=jomoo-daemon
+
+# 权限收紧：系统目录只读，仅放开证书/token 目录
+ProtectSystem=full
+# 注意：若项目放在 /home 下，必须保留 read-only（不能设 true，否则读不到 .env）
+ProtectHome=read-only
+# 改成你的 config 目录
+ReadWritePaths=/path/to/jomoo-zd6260-ha/config /tmp
+PrivateTmp=false
+
+[Install]
+WantedBy=multi-user.target
