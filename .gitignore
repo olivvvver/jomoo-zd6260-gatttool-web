@@ -1,0 +1,27 @@
+# ===== ESPHome 私密配置：绝对不要提交 =====
+# 含 WiFi 密码 / API 加密密钥
+secrets.yaml
+.env
+
+# ESPHome 构建产物（体积大，含工具链）
+.esphome/
+.pioenvs/
+.piolibdeps/
+*.bin
+*.elf
+*.map
+
+# ===== 系统 =====
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# ===== 编辑器 =====
+.idea/
+.vscode/
+*.code-workspace
+
+# ===== 其他 =====
+*.zip
+*.log

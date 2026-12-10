@@ -1,0 +1,93 @@
+# ESP32-S3 BLE 代理（jomoo 马桶项目配套）
+#
+# 刷机（插标着 UART 的那个 Type-C 口）：
+#   ./tools/esphome.sh run jomoo-proxy.yaml --device /dev/ttyUSB0
+#
+# 首次刷完用 WiFi 走 OTA，后续改配置就不需要再插线：
+#   ./tools/esphome.sh run jomoo-proxy.yaml
+
+substitutions:
+  name: jomoo-proxy
+  friendly_name: JOMOO BLE Proxy
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  # ESP32-S3 双核 LX7
+  platformio_options:
+    board_build.flash_mode: qio
+
+# ESP32-S3 DevKitC-1，16MB Flash + 8MB PSRAM（N16R8）
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      # 蓝牙协议栈缓冲区加大，长时间保持连接更稳
+      CONFIG_BT_BLE_50_FEATURES_SUPPORTED: y
+      CONFIG_BT_BLE_42_FEATURES_SUPPORTED: y
+      CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY: "y"
+      # 关掉 WiFi 省电，避免和 BLE 抢射频
+      CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE: "n"
+
+# 串口日志（刷机后看输出）
+logger:
+  level: INFO
+  hardware_uart: UART0
+
+# Home Assistant API（可选：如果你没有 HA，可以删掉这整段）
+# 删掉后 ESPHome 仍可独立提供蓝牙代理
+api:
+  encryption:
+    key: !secret api_key
+  reboot_timeout: 0s        # 0 = 永不自重启，代理要长期在线
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # 连不上时开备用热点，方便现场救砖
+  ap:
+    ssid: "${name} Fallback"
+    password: !secret ap_password
+
+captive_portal:
+
+# ===== 核心：蓝牙代理 =====
+# active: true 必须开！否则只能被动收广播，
+# 无法建立 GATT 连接，也就无法下发控制指令。
+bluetooth_proxy:
+  active: true
+  cache_services: true
+
+# 顺便暴露一下板子健康状态，方便判断是不是卡死了
+sensor:
+  - platform: wifi_signal
+    name: "WiFi 信号"
+    update_interval: 60s
+  - platform: uptime
+    name: "运行时长"
+    update_interval: 60s
+
+binary_sensor:
+  - platform: status
+    name: "在线状态"
+
+# 板载 RGB LED（WS2812，GPIO38）：连上 WiFi 就亮，方便在吊顶里一眼确认状态。
+# 注意：这块嘉顺 S3 板子的 LED 芯片型号没有官方确认，如果刷完灯不亮/乱闪，
+# 把 chipset 换成 ws2812、sk6812 或 ws2812b 逐个试；都不行就直接删掉这一整段，
+# 不影响蓝牙代理的核心功能。
+light:
+  - platform: esp32_rmt_led_strip
+    chipset: ws2812
+    rgb_order: GRB
+    pin: GPIO38
+    num_leds: 1
+    name: "状态灯"
+    id: status_led
+    effects:
+      - pulse:
