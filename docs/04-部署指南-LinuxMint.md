@@ -67,8 +67,8 @@ chmod +x install.sh
 ### 方式 A：只读探测（不占蓝牙太久，不改设置）
 
 ```bash
-python3 jomoo_probe.py scan
-python3 jomoo_probe.py read <马桶MAC>
+python3 src/cli.py scan
+python3 src/cli.py read <马桶MAC>
 ```
 
 正常输出 `FA / E9 / E2` 等帧、校验 OK，且状态与实际一致。
@@ -99,7 +99,7 @@ Mint 上用 Chrome/Chromium 打开 <http://127.0.0.1:8000/> → 「连接马桶�
    不能，BLE 同一时刻只能一个中心设备。集成用「按需连接 + 60 秒空闲断开」来让路。
 5. **想加新功能**
    `custom_components/jomoo_zd6260_ble/protocol.py` 里 `setting_frame()` 可发任意 0x1F 子命令，
-   子命令表见 `逆向-下行协议.md`（例如滤芯提醒复位 `0xC7 01`、感应距离 `0x12 02/06/10`）。
+   子命令表见 `docs/02-下行协议.md`（例如滤芯提醒复位 `0xC7 01`、感应距离 `0x12 02/06/10`）。
 
 ---
 
@@ -108,11 +108,11 @@ Mint 上用 Chrome/Chromium 打开 <http://127.0.0.1:8000/> → 「连接马桶�
 ```
 jomoo-zd6260-ha/
 ├── custom_components/jomoo_zd6260_ble/   # HA 集成（38 个实体）
-├── jomoo_probe.py                        # 只读探测脚本（PC/Mint 上用）
-├── 集成说明.md                            # 集成细节 + 实机验证结果
-├── 研究报告.md                            # 协议全解 + 接入方案
-├── 逆向-下行协议.md / 逆向-上行协议.md      # 逐字节逆向文档（含实测 hex）
-├── 调试台/                                # Web Bluetooth 调试页面（Chrome）
+├── src/protocol.py                        # 只读探测脚本（PC/Mint 上用）
+├── docs/06-HA集成说明.md                            # 集成细节 + 实机验证结果
+├── docs/01-协议研究报告.md                            # 协议全解 + 接入方案
+├── docs/02-下行协议.md / docs/03-上行协议.md      # 逐字节逆向文档（含实测 hex）
+├── web/                                # Web Bluetooth 调试页面（Chrome）
 ├── 参考资料/小程序源码/                    # 关键反编译文件（协议依据）
 └── install.sh                            # 装进 HA 配置目录的小脚本
 ```

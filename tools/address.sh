@@ -3,7 +3,8 @@
 set -u
 
 PORT="${1:-8443}"
-DIR="$(dirname "$(readlink -f "$0")")"
+# 脚本在 tools/ 下，仓库根是上一层
+DIR="$(dirname "$(dirname "$(readlink -f "$0")")")"
 
 # 端口可能配置在 .env 里
 if [ -f "$DIR/.env" ]; then

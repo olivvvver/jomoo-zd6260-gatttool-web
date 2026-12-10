@@ -1,23 +1,25 @@
-__pycache__/
-*.pyc
-*.pyo
+# 构建上下文是仓库根（见 deploy/docker-compose.yml 的 context: ..）
+# 这里的路径全部相对于仓库根
 
-# 隐私配置（靠卷挂载，不进镜像）
-config/
+# ===== 隐私配置（靠卷挂载，不进镜像）=====
 .env
 .env.*
 !.env.example
+config/
 
+# ===== 不参与容器运行的文件 =====
+docs/
 参考资料/
-调试台/index.html
-调试台/server.py
-调试台/protocol.js
-调试台/snapshot.json
-jomoo-zd6260-ha.zip
+custom_components/
+tools/
+web/debug.html
+
+# ===== 杂项 =====
+__pycache__/
+*.pyc
+*.pyo
 *.md
-install.sh
-start_daemon.sh
-test_daemon.py
-jomoo_gatt.py
-jomoo-daemon.service
-README.md
+*.zip
+*.log
+.git/
+.gitignore

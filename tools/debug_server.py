@@ -4,15 +4,19 @@ import json, os, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(BASE)
+WEB_DIR = os.path.join(ROOT, "web")            # 静态页在 web/
+RUN_DIR = os.path.join(ROOT, "config")         # 运行时数据放 config/（已被 .gitignore 忽略）
 EVENTS = "/tmp/ble_events.jsonl"
-SNAPSHOT = os.path.join(BASE, "snapshot.json")
-CMDS = os.path.join(BASE, "cmds.json")
+SNAPSHOT = os.path.join(RUN_DIR, "snapshot.json")
+CMDS = os.path.join(RUN_DIR, "cmds.json")
 LOCK = threading.Lock()
 
 
 class H(SimpleHTTPRequestHandler):
     def __init__(self, *a, **k):
-        super().__init__(*a, directory=BASE, **k)
+        os.makedirs(RUN_DIR, exist_ok=True)
+        super().__init__(*a, directory=WEB_DIR, **k)
 
     def log_message(self, fmt, *args):
         pass

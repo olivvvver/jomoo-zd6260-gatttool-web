@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """九牧 ZD6260 控制工具（gatttool 通道，绕过 BlueZ/bleak）
 
-为什么不用 jomoo_probe.py / bleak：
+为什么不用 protocol.py / bleak：
     本机 USB 蓝牙是 CSR 4.0 仿制芯片（0a12:0001，HCI ver 6 rev 22bb）。
     BlueZ 5.72 的 LE accept-list 路径在这颗芯片上失效，`Device1.Connect()`
     会静默超时（btmon 里连 LE Create Connection 指令都不发）。
     裸 HCI 的 gatttool 通道不受影响，可以正常连、正常收发。
 
 用法（需要 root，因为 gatttool 要开原始 HCI socket）：
-    sudo python3 jomoo_gatt.py read                    # 只读状态
-    sudo python3 jomoo_gatt.py action small_flush      # 读状态后下发动作
-    sudo python3 jomoo_gatt.py action stop
-    sudo python3 jomoo_gatt.py send f3f4089200e2000000007cfc   # 发原始帧
+    sudo python3 src/cli.py read                    # 只读状态
+    sudo python3 src/cli.py action small_flush      # 读状态后下发动作
+    sudo python3 src/cli.py action stop
+    sudo python3 src/cli.py send f3f4089200e2000000007cfc   # 发原始帧
 
 参数：
     -b / --address   蓝牙 MAC（必填，或用环境变量 JOMOO_ADDR）
@@ -34,7 +34,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from jomoo_probe import (  # noqa: E402
+from protocol import (  # noqa: E402
     ACTION_NAMES, build_action, build_frame, fmt_state, is_valid,
     parse_state, QUERY_FILTER, QUERY_STATE,
 )

@@ -20,6 +20,22 @@
 - [API](#api)
 - [故障排查](#故障排查)
 - [目录结构](#目录结构)
+- [深入文档](#深入文档)
+
+---
+
+## 深入文档
+
+仓库里的 `docs/` 按阅读顺序编号，**建议从 01 开始**：
+
+| 文档 | 内容 |
+|---|---|
+| [`docs/01-协议研究报告.md`](docs/01-协议研究报告.md) | 协议全解 + 接入方案，最全面的一份 |
+| [`docs/02-下行协议.md`](docs/02-下行协议.md) | 手机→马桶指令，逐字节对照（含实测 hex） |
+| [`docs/03-上行协议.md`](docs/03-上行协议.md) | 马桶→手机状态上报，逐字段解码 |
+| [`docs/04-部署指南-LinuxMint.md`](docs/04-部署指南-LinuxMint.md) | 在 Linux Mint 上从零跑通的完整步骤 |
+| [`docs/05-远程控制说明.md`](docs/05-远程控制说明.md) | 远程访问部署与日常运维 |
+| [`docs/06-HA集成说明.md`](docs/06-HA集成说明.md) | Home Assistant 集成细节 |
 
 ---
 
@@ -41,7 +57,7 @@
 
 ```
 ┌─────────────┐   HTTPS/8443    ┌──────────────────┐   gatttool    ┌──────────┐
-│  手机浏览器  │ ──────────────► │  jomoo_daemon.py │ ────────────► │ 马桶 BLE │
+│  手机浏览器  │ ──────────────► │    src/daemon.py │ ────────────► │ 马桶 BLE │
 │ remote.html │ ◄────────────── │  (Docker 容器)   │ ◄──────────── │ ZD6260   │
 └─────────────┘   JSON + Token  └──────────────────┘   通知帧      └──────────┘
                                         │
@@ -69,8 +85,8 @@
 ### 2. 配置
 
 ```bash
-git clone <this-repo>
-cd jomoo-zd6260-ha
+git clone https://github.com/olivvvver/jomoo-zd6360-gatttool-web.git
+cd jomoo-zd6360-gatttool-web
 cp .env.example .env
 ```
 
@@ -85,26 +101,29 @@ JOMOO_PORT=8443
 ### 3. Docker 部署（推荐）
 
 ```bash
-docker build -t jomoo-toilet:1.0 .
-docker compose up -d
-docker compose logs -f
+docker compose -f deploy/docker-compose.yml build
+docker compose -f deploy/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml logs -f
 ```
 
 首次启动会自动生成自签证书和访问令牌，日志里会打印令牌。
+
+> compose 文件的构建上下文指向仓库根（`context: ..`），所以 `COPY src/` 才找得到文件。
+> 别在 `deploy/` 目录里单独 `docker build .`。
 
 ### 4. 或者裸机部署
 
 ```bash
 # 需要 root（gatttool 要开原始 HCI socket）
-sudo python3 jomoo_daemon.py --host :: --port 8443
+sudo python3 src/daemon.py --host :: --port 8443
 ```
 
-systemd 方式见 `jomoo-daemon.service`（**记得把里面的 `/path/to/` 改成实际路径**）。
+systemd 方式见 `deploy/jomoo-daemon.service`（**记得把里面的 `/path/to/` 改成实际路径**）。
 
 ### 5. 访问
 
 ```bash
-./地址.sh          # 自动打印当前 IPv6 地址 + 令牌
+./tools/address.sh          # 自动打印当前 IPv6 地址 + 令牌
 ```
 
 浏览器打开 `https://[你的IPv6]:8443/`，输入令牌即可。
@@ -138,7 +157,7 @@ F3 F4 | LEN | SRC | DST | CMD | DATA... | SUM | FC
 | 用途 | 帧 |
 |---|---|
 | 查询状态 | `F3 F4 08 92 00 E2 00 00 00 00 7C FC` |
-| 查询滤芯 | 见 `jomoo_probe.py` 的 `QUERY_FILTER` |
+| 查询滤芯 | 见 `src/protocol.py` 的 `QUERY_FILTER` |
 | 小冲 | `F3 F4 0F 92 21 0F 2A 52 B2 30 00 10 ...`（19 字节，携带全量参数） |
 
 动作帧必须携带**当前全量参数**，所以下发前必须先读状态——这就是安全兜底的由来。
@@ -155,7 +174,7 @@ F3 F4 | LEN | SRC | DST | CMD | DATA... | SUM | FC
 
 `FA` 帧的 `f[10]` 字节是动作位图：bit0=大冲、bit2=小冲、bit3=停止。
 
-详见 `逆向-上行协议.md` / `逆向-下行协议.md`。
+详见 [`docs/03-上行协议.md`](docs/03-上行协议.md) / [`docs/02-下行协议.md`](docs/02-下行协议.md)。
 
 ---
 
@@ -542,7 +561,7 @@ docker restart jomoo-toilet
 **手机打不开**
 - 确认手机有 IPv6（用流量试，别用 WiFi）
 - 确认路由器 IPv6 防火墙关闭
-- 前缀可能变了 → 跑 `./地址.sh`
+- 前缀可能变了 → 跑 `./tools/address.sh`
 
 ---
 
@@ -550,27 +569,43 @@ docker restart jomoo-toilet
 
 ```
 .
-├── jomoo_daemon.py          # HTTPS 守护服务（主程序）
-├── jomoo_probe.py           # 协议库：帧构造/解析、状态格式化
-├── jomoo_gatt.py            # 命令行工具（read/action/send）
-├── test_daemon.py           # 自测脚本
-├── 调试台/
-│   ├── remote.html          # 手机端控制页面（纯 fetch，不依赖 Web Bluetooth）
-│   ├── index.html           # Web Bluetooth 调试台（仅 Chrome，需 --enable-features）
-│   └── protocol.js          # 前端协议实现
+├── src/                        # 运行时代码
+│   ├── protocol.py             # 协议库：帧构造/解析、状态格式化
+│   ├── daemon.py               # HTTPS 守护服务（主程序）
+│   ├── cli.py                  # 命令行工具（read / action / send）
+│   └── self_test.py            # 自测脚本（同进程起服务并打各接口）
+├── web/                        # 前端
+│   ├── remote.html             # 手机端控制页（纯 fetch，自包含，无外部依赖）
+│   ├── protocol.js             # 前端协议实现（仅调试页引用）
+│   └── debug.html              # Web Bluetooth 调试台（仅 Chrome，需 --enable-features）
+├── deploy/                     # 部署
+│   ├── Dockerfile
+│   ├── docker-compose.yml      # 构建上下文指向仓库根
+│   ├── .dockerignore
+│   ├── jomoo-daemon.service    # systemd 模板（需改路径）
+│   └── install-ha-integration.sh  # 装进 HA 配置目录
+├── tools/                      # 运维小工具
+│   ├── address.sh              # 打印当前访问地址 + 令牌
+│   ├── start.sh                # 后台常驻启动
+│   ├── debug.sh                # 起调试台 + 带 Web Bluetooth 开关的 Chrome
+│   └── debug_server.py         # 调试台本地服务
 ├── custom_components/
-│   └── jomoo_zd6260_ble/    # Home Assistant 集成（可选）
-├── Dockerfile
-├── docker-compose.yml
-├── jomoo-daemon.service     # systemd 模板（需改路径）
-├── .env.example             # 配置模板
-├── .gitignore
-├── 地址.sh                   # 打印当前访问地址
-├── 逆向-上行协议.md          # 协议逆向文档（马桶→手机）
-├── 逆向-下行协议.md          # 协议逆向文档（手机→马桶）
-├── 集成说明.md               # HA 集成说明
-└── 远程控制说明.md           # 部署与运维说明
+│   └── jomoo_zd6260_ble/       # Home Assistant 集成（可选）
+├── docs/                       # 文档
+│   ├── 01-协议研究报告.md        # 协议全解 + 接入方案（先看这个）
+│   ├── 02-下行协议.md           # 手机→马桶，逐字节
+│   ├── 03-上行协议.md           # 马桶→手机，逐字节
+│   ├── 04-部署指南-LinuxMint.md
+│   ├── 05-远程控制说明.md        # 部署与运维
+│   ├── 06-HA集成说明.md
+│   └── THIRD-PARTY-LICENSE.txt
+├── config/                     # 运行时数据（gitignore：证书/令牌/快照）
+├── .env.example                # 配置模板
+└── .gitignore
 ```
+
+**核心代码只有 3 个文件**：`src/protocol.py`（协议）+ `src/daemon.py`（服务）+ `web/remote.html`（界面）。
+其余都是文档、部署脚本和可选集成。
 
 ---
 
@@ -582,10 +617,10 @@ docker restart jomoo-toilet
 
 ## License
 
-MIT（第三方协议实现的授权见 `参考资料/JMGatt_client_LICENSE_MIT.txt`）
+MIT（第三方协议实现的授权见 `docs/THIRD-PARTY-LICENSE.txt`）
 
-> 本仓库**不包含**小程序反编译源码（`参考资料/小程序源码/`）。协议细节已在
-> `逆向-上行协议.md` / `逆向-下行协议.md` 中完整描述，足以实现同样的功能。
+> 本仓库**不包含**小程序反编译源码（`docs/参考资料-小程序源码/`，已 gitignore）。协议细节已在
+> `docs/03-上行协议.md` / `docs/02-下行协议.md` 中完整描述，足以实现同样的功能。
 
 
 **免责声明**：本项目仅供学习研究。使用导致的设备损坏、人身伤害、保修失效等后果由使用者自行承担。

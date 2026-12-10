@@ -7,13 +7,13 @@
 依赖:
     pip install bleak
 
-用法:
-    python3 jomoo_probe.py scan                    # 扫描九牧设备
-    python3 jomoo_probe.py read AA:BB:CC:DD:EE:FF  # 连接+查询+解码状态（只读）
-    python3 jomoo_probe.py listen AA:BB:CC:DD:EE:FF           # 只监听上报 30s
-    python3 jomoo_probe.py send AA:BB:CC:DD:EE:FF f3f4089200e2000000007cfc
-    python3 jomoo_probe.py action AA:BB:CC:DD:EE:FF small_flush
-    python3 jomoo_probe.py decode f3f4...          # 离线解码一帧（可多个）
+用法（在仓库根目录执行）:
+    python3 src/cli.py scan                    # 扫描九牧设备
+    python3 src/cli.py read AA:BB:CC:DD:EE:FF  # 连接+查询+解码状态（只读）
+    python3 src/cli.py listen AA:BB:CC:DD:EE:FF           # 只监听上报 30s
+    python3 src/cli.py send AA:BB:CC:DD:EE:FF f3f4089200e2000000007cfc
+    python3 src/cli.py action AA:BB:CC:DD:EE:FF small_flush
+    python3 src/cli.py decode f3f4...          # 离线解码一帧（可多个）
 
 注意:
 * 马桶 BLE 同一时间只能被一个中心设备占用：用微信小程序时先退出/断开。

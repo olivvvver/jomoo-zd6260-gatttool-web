@@ -9,7 +9,8 @@ token
 # 抓包与快照（含真实设备数据）
 *.btsnoop
 *.snoop
-调试台/snapshot.json
+snapshot.json
+cmds.json
 
 # ===== Python =====
 __pycache__/
@@ -36,4 +37,5 @@ Thumbs.db
 *.log
 
 # ===== 第三方反编译源码（涉及版权与合规，不公开） =====
-参考资料/小程序源码/
+docs/参考资料-小程序源码/
+参考资料/

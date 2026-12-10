@@ -1,8 +1,17 @@
+# 项目名固定，避免默认取目录名变成 "deploy"
+name: jomoo-toilet
+
 services:
   jomoo:
     image: jomoo-toilet:1.0
     container_name: jomoo-toilet
     restart: unless-stopped
+
+    # 构建上下文指向仓库根（不是 deploy/），否则 Dockerfile 里的 COPY src/ 找不到文件。
+    # 用法：docker compose -f deploy/docker-compose.yml build
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
 
     # gatttool 要开原始 HCI socket，必须 privileged
     privileged: true
@@ -13,14 +22,15 @@ services:
 
     volumes:
       # 证书 + 访问令牌，容器重建不丢
-      - ./config:/config
+      - ../config:/config
+
+    # .env 里的 JOMOO_ADDR / JOMOO_TOKEN / JOMOO_ALLOW_ALL / JOMOO_PORT
+    # 全部由 env_file 直接注入容器，不需要在 environment 里再写一遍
+    env_file:
+      - ../.env
 
     environment:
       TZ: Asia/Shanghai
-      # 马桶 MAC 与动作白名单从 .env 读取（见 .env.example）
-      JOMOO_ADDR: ${JOMOO_ADDR:?请在 .env 中设置 JOMOO_ADDR}
-      JOMOO_TOKEN: ${JOMOO_TOKEN:-}
-      JOMOO_ALLOW_ALL: ${JOMOO_ALLOW_ALL:-0}
 
     # 容器内的 healthcheck 走 127.0.0.1，host 网络下即为宿主机端口
     logging:

@@ -8,7 +8,7 @@
 LE accept-list 路径失效，Device1.Connect() 静默超时。gatttool 走裸 HCI 正常。
 
 启动（需要 root，gatttool 要开原始 HCI socket）：
-    sudo python3 jomoo_daemon.py
+    sudo python3 src/daemon.py
 
 环境变量 / 命令行参数：
     --host        监听地址，默认 ::（IPv6 全地址，同时兼容 IPv4）
@@ -45,10 +45,12 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-BASE = os.path.dirname(os.path.abspath(__file__))
+BASE = os.path.dirname(os.path.abspath(__file__))          # .../src
+ROOT = os.path.dirname(BASE)                                # 仓库根
+WEB_DIR = os.path.join(ROOT, "web")                         # 静态页面目录
 sys.path.insert(0, BASE)
 
-from jomoo_probe import (  # noqa: E402
+from protocol import (  # noqa: E402
     ACTION_NAMES, build_action, fmt_state, is_valid, parse_state,
     QUERY_FILTER, QUERY_STATE,
 )
@@ -358,11 +360,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _serve_static(self) -> None:
         name = self.path.split("?")[0].lstrip("/") or "remote.html"
-        allowed = {"remote.html", "index.html", "protocol.js"}
+        # debug.html 是 Web Bluetooth 调试页，只在本地调试时用，远程面板不放它
+        allowed = {"remote.html", "debug.html", "protocol.js"}
         if name not in allowed:
             self._send(404, {"ok": False, "error": "not found"})
             return
-        path = os.path.join(BASE, "调试台", name)
+        path = os.path.join(WEB_DIR, name)
         if not os.path.exists(path):
             self._send(404, {"ok": False, "error": f"missing {name}"})
             return
@@ -382,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        if path in ("/", "/remote.html", "/index.html", "/protocol.js"):
+        if path in ("/", "/remote.html", "/debug.html", "/protocol.js"):
             return self._serve_static()
         if path == "/api/health":
             return self._send(200, {"ok": True, "service": "jomoo", "address": CONFIG["address"]})

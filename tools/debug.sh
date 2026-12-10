@@ -9,14 +9,14 @@
 # 注意：启动参数只对**新启动的 Chrome 进程**生效。
 #      如果 Chrome 已经在跑，参数会被忽略 —— 请先把 Chrome 完全退出再执行本脚本。
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$(readlink -f "$0")")"
 
 PORT=8000
-URL="http://127.0.0.1:${PORT}/"
+URL="http://127.0.0.1:${PORT}/debug.html"
 
 if ! curl -sf -o /dev/null "$URL"; then
   echo "→ 启动本地服务 127.0.0.1:${PORT}"
-  setsid python3 server.py >/tmp/jomoo-debug-server.log 2>&1 &
+  setsid python3 debug_server.py >/tmp/jomoo-debug-server.log 2>&1 &
   for _ in $(seq 1 20); do
     curl -sf -o /dev/null "$URL" && break
     sleep 0.2

@@ -2,7 +2,8 @@
 # 九牧守护服务启动脚本（脱离终端常驻）
 # 注意：部分受限环境会回收子进程，常驻服务建议用 systemd 或 Docker
 set -euo pipefail
-cd "$(dirname "$0")"
+# 脚本在 tools/ 下，切到仓库根的上一层再运行，这样 .env 和 src/ 都对得上
+cd "$(dirname "$(dirname "$(readlink -f "$0")")")"
 
 # Python 解释器：优先用环境变量，其次系统 python3
 PY="${JOMOO_PYTHON:-python3}"
@@ -23,7 +24,7 @@ if ss -ltn 2>/dev/null | grep -q ":$PORT"; then
 fi
 
 echo "→ 启动守护服务（日志 $LOG）"
-setsid "$PY" jomoo_daemon.py "$@" >"$LOG" 2>&1 < /dev/null &
+setsid "$PY" src/daemon.py "$@" >"$LOG" 2>&1 < /dev/null &
 disown || true
 
 for _ in $(seq 1 30); do

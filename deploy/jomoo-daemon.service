@@ -12,10 +12,10 @@ Type=simple
 User=root
 Group=root
 
-# >>> 改成你的实际路径 <<<
+# >>> 改成你的实际路径（注意执行的是 src/daemon.py）<<<
 WorkingDirectory=/path/to/jomoo-zd6260-ha
 EnvironmentFile=/path/to/jomoo-zd6260-ha/.env
-ExecStart=/usr/bin/python3 /path/to/jomoo-zd6260-ha/jomoo_daemon.py --host :: --port 8443
+ExecStart=/usr/bin/python3 /path/to/jomoo-zd6260-ha/src/daemon.py --host :: --port 8443
 
 Restart=always
 RestartSec=5

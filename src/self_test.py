@@ -2,7 +2,7 @@
 """守护服务自测：同进程起服务 + 走 HTTPS 打各接口，跑完退出。
 
 不依赖 systemd，也不受 shell 后台进程回收影响。
-    sudo python3 test_daemon.py
+    sudo python3 src/self_test.py
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ PORT = 8445
 TOKEN = "selftest-token"
 os.environ["no_proxy"] = "*"          # 别让环境里的代理劫持本地请求
 
-import jomoo_daemon as D  # noqa: E402
+import daemon as D  # noqa: E402
 
 
 def main() -> None:
