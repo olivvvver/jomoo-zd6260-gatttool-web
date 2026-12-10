@@ -85,8 +85,8 @@
 ### 2. 配置
 
 ```bash
-git clone https://github.com/olivvvver/jomoo-zd6360-gatttool-web.git
-cd jomoo-zd6360-gatttool-web
+git clone https://github.com/olivvvver/jomoo-zd6260-gatttool-web.git
+cd jomoo-zd6260-gatttool-web
 cp .env.example .env
 ```
 
