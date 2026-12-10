@@ -1,4 +1,4 @@
-# jomoo-esp32-proxy · ESP32-S3 蓝牙代理
+# jomoo-zd6260-esp · ESP32-S3 蓝牙代理
 
 把一块 ESP32-S3 刷成 **BLE 网关**，替掉宿主机上那颗不靠谱的 USB 蓝牙适配器，
 让九牧智能马桶可以放进卫生间吊顶、远离主机，依然能远程读写。
@@ -65,6 +65,11 @@ ESP32-S3 开发板有**两个 Type-C**：
 ---
 
 ## 快速开始
+
+```bash
+git clone https://github.com/olivvvver/jomoo-zd6260-esp.git
+cd jomoo-zd6260-esp
+```
 
 ### 1. 插线验证
 
