@@ -71,6 +71,10 @@
 **为什么用 gatttool 而不是 bleak / bluetoothctl？**
 见下方[踩坑记录 #3](#3-csr-40-仿制芯片bleak--bluetoothctl-连不上)。
 
+> 📡 **还有第二条路线**：用一块 ESP32 放进卫生间做 BLE 代理，主机经 WiFi 转发 GATT 连接。
+> 它已拆成独立仓库 [jomoo-zd6260-esp](https://github.com/olivvvver/jomoo-zd6260-esp)，
+> 本仓库不需要 ESP32 也能独立工作，两者是**并列选项**而非依赖关系。
+
 ---
 
 ## 快速开始
@@ -431,48 +435,32 @@ BLE 走 2.4GHz，穿门（尤其金属门框 + 瓷砖墙 + 水管）再掉 10~20
 | 换 RTL8761BU + 外置天线 | 15~25 元 | 省 5~9 dB，**可能仍在临界点** |
 | **ESP32 蓝牙代理放卫生间内** | 20~30 元 | 彻底解决，且看不到线 |
 
-### ESP32 蓝牙代理（推荐方案）
+### ESP32 蓝牙代理（另一条技术路线）
 
-**买什么**：
-- **ESP32-S3**（双核，BLE 5）首选；预算紧用经典 **ESP32-WROOM-32**（双核 BLE 4.2，也够）
-- **不要 C3** —— 单核，WiFi 和 BLE 抢同一个核，官方文档承认会不稳定
-- 放吊顶里**不需要外接天线**，板载 PCB 天线在 2~3 米内完全够
+本项目（gatttool + CSR dongle）之外的**独立方案**：把一块 ESP32 放卫生间里做 BLE 代理，
+主机侧通过 `bleak-esphome` 把 GATT 连接转发过去，彻底绕开距离和 CSR 仿制芯片的问题。
 
-**刷机**：用 ESPHome 官方预编译固件，浏览器点几下即可
-👉 https://esphome.io/projects/?type=bluetooth
+**这条路线已经拆成独立仓库**，包含完整 ESPHome 配置、刷机指南和踩坑记录：
 
-**关键 YAML**：
-```yaml
-esp32:
-  board: esp32dev        # 经典 WROOM-32 用这个
-  variant: esp32         # ⚠️ 不是 esp32s3
-  framework:
-    type: esp-idf        # 比 arduino 省内存
+👉 **https://github.com/olivvvver/jomoo-zd6260-esp**
 
-esp32_ble_tracker:
+本地路径：`/home/oliver/jomoo-zd6260-esp`
 
-bluetooth_proxy:
-  active: true           # ⚠️ 必须开！否则只能转发广播，不能建立 GATT 连接
-  connection_slots: 3
-```
+两者关系：
 
-**主机侧接入**（不需要 Home Assistant）：
+| | 本仓库（gatttool） | jomoo-zd6260-esp（ESPHome） |
+|---|---|---|
+| 蓝牙通路 | CSR dongle → 直连马桶 | ESP32（卫生间内）→ WiFi → 主机 |
+| 前提 | dongle 距马桶够近 | 多买一块 ESP32 + 卫生间有 WiFi |
+| 状态 | 可用，受射频距离限制 | 待部署（板子已买） |
 
-```bash
-pip install bleak-esphome
-```
+**为什么值得单独走一条路线**（详见对方仓库 README）：
 
-```python
-from bleak_esphome import APIConnectionManager
-import bleak
-
-ESPHOME_DEVICES = [{"address": "192.168.1.x", "noise_psk": None}]
-# 之后照常用 bleak.BleakClient，habluetooth 会自动路由到 ESP32
-```
-
-**摆放位置**：
-- ✅ 卫生间吊顶内（塑料外壳！）、离马桶 1~3 米
-- ❌ 金属配电箱、金属吊顶板内侧、路由器旁 3 米内、冰箱后、USB 3.0 口旁
+- **CSR 4.0 仿制芯片**（`0a12:0001`）在 BlueZ 5.72 下有 LE accept-list 缺陷，
+  只能用 gatttool 走裸 HCI，是个长期维护负担
+- 马桶在卫生间、主机在别的房间，**隔墙 + 金属门框**会让 RSSI 掉 10~20 dB
+- ESP32 直接放进卫生间吊顶，距离缩短到 1~3 米，射频问题彻底消失
+- 缺点：装**铝扣板（金属）** 必须用 **IPEX 外接天线**，板载陶瓷天线会被金属板屏蔽
 
 ---
 
